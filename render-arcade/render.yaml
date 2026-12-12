@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: pixel-arcade-wss
+    runtime: node
+    plan: free
+    rootDir: render-arcade/server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
