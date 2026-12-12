@@ -1,0 +1,17 @@
+{
+  "name": "pixel-arcade-wss-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Public, read-only WebSocket file-transfer server for Pixel Arcade Chromebook launcher",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
