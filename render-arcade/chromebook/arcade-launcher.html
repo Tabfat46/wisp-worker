@@ -11,7 +11,7 @@
 (()=>{'use strict';
  const $=id=>document.getElementById(id);const endpoint=$('endpoint'),status=$('status'),connectBtn=$('connect-btn'),retryBtn=$('retry-btn'),frame=$('game-frame'),frameWrap=$('frame-wrap'),panel=$('connect-panel');
  let socket=null,retryTimer=null,retries=0,manualClose=false,loaded=false,lastEndpoint='';
- try{endpoint.value=localStorage.getItem('pixelArcadeRender:endpoint')||''}catch{}
+ const DEFAULT_ENDPOINT='wss://pixel-arcade-wss-o9ou.onrender.com/ws';try{endpoint.value=localStorage.getItem('pixelArcadeRender:endpoint')||DEFAULT_ENDPOINT}catch{endpoint.value=DEFAULT_ENDPOINT}
  function setStatus(message,kind=''){status.textContent=message;status.className='status '+kind}
  function send(obj){if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify(obj))}
  function stopTimers(){if(retryTimer)clearTimeout(retryTimer);retryTimer=null}
