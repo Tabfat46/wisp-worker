@@ -1,0 +1,53 @@
+ORIGINAL 20
+- Snake
+- 2048
+- Block Drop
+- Minefield
+- Brick Bouncer
+- Pong
+- Space Defender
+- Flappy Dot
+- Tic-Tac-Toe
+- Memory Match
+- Simon Says
+- Whack-a-Mole
+- Reaction Test
+- Aim Trainer
+- Number Slider
+- Lights Out
+- Word Scramble
+- Number Hunt
+- Rock Paper Scissors
+- Maze Escape
+
+ADDITIONAL 30
+- Target Dash
+- Precision Pop
+- Moving Bullseye
+- Meteor Weave
+- Neon Dodge
+- Falling Fire
+- Coin Catcher
+- Fruit Frenzy
+- Star Catcher
+- Math Sprint
+- Multiply Mayhem
+- Number Crunch
+- Type Racer
+- Word Rush
+- Spell Sprint
+- Color Circuit
+- Arrow Echo
+- Number Echo
+- Higher or Lower
+- Card Clash
+- Number Oracle
+- Whack Attack
+- Bubble Pop
+- Bug Bop
+- Treasure Grid
+- Safe Cracker
+- Lost City
+- Pattern Painter
+- Light Trail
+- Pixel Recall
