@@ -13,8 +13,8 @@ This folder adds a standalone, public, read-only arcade file-transfer service to
 ## Deploy
 The Blueprint creates one Free Node Web Service named `pixel-arcade-wss`, with its root directory set to `render-arcade/server`. Build command: `npm install`. Start command: `npm start`. It needs no access-code environment variable or secret.
 
-Health check: `https://YOUR-SERVICE.onrender.com/healthz`  
-WebSocket endpoint: `wss://YOUR-SERVICE.onrender.com/ws`
+Health check: `https://pixel-arcade-wss-o9ou.onrender.com/healthz`  
+WebSocket endpoint: `wss://pixel-arcade-wss-o9ou.onrender.com/ws`
 
 ## Public endpoint and traffic
 The endpoint is intentionally public and read-only. Anyone who knows the URL can download the arcade file. The server limits downloads to three per WebSocket connection and six per client IP per minute. Public use consumes your Render compute and outbound bandwidth.
