@@ -192,15 +192,35 @@ $('#close').addEventListener('click',closeGame);modal.addEventListener('click',e
 function startGame(){if(cleanup){cleanup();cleanup=null}mount.innerHTML='';score('');status('Ready when you are.');if(activeId==='drive-mad'||activeId==='rocketpult'){cleanup=remoteGame(activeId)||null;return}const fn=({snake,2048:game2048,tetris,mines,breakout,pong,space,flap,tic,memory,simon,whack,reaction,aim,slide,lights,word,guess,rps,maze})[activeId];if(fn)cleanup=fn()||null;else cleanup=bonusGame(activeId)||null;}
 function remoteGame(id){
  const frame=el('iframe','remote-game-frame');
- frame.src='https://pixel-arcade-wss-o9ou.onrender.com/games/'+id;
  frame.title=id==='drive-mad'?'Drive Mad':'Rocketpult';
  frame.allow='fullscreen; autoplay; gamepad';
  frame.allowFullscreen=true;
- frame.referrerPolicy='no-referrer';
- frame.loading='eager';
- status('Loading '+(id==='drive-mad'?'Drive Mad':'Rocketpult')+' through Render…');
- help('This game and its pinned CDN assets are delivered through your Render service.');
- return()=>{frame.src='about:blank'};
+ frame.setAttribute('sandbox','allow-scripts allow-forms allow-pointer-lock allow-modals allow-same-origin');
+ frame.srcdoc='<p style="font:16px system-ui;color:white;padding:24px;background:#10111a">Requesting game from Render over WSS…</p>';
+ const requestId='game-'+id+'-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+ let finished=false;
+ const relayMessage=event=>{
+  const m=event.data;if(!m||typeof m!=='object')return;
+  if(event.source===window.parent&&m.type==='pixel-arcade-game-page-response'&&m.requestId===requestId){
+   if(m.error){frame.srcdoc='<p style="font:16px system-ui;color:#ff849e;padding:24px;background:#10111a">Could not load game: '+String(m.error).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</p>';return}
+   const csp="<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; style-src 'unsafe-inline' blob: data:; img-src blob: data:; media-src blob: data:; font-src blob: data:; worker-src blob:; frame-src blob: data:; connect-src 'none'; form-action 'none'\">";
+   frame.srcdoc=m.html.replace(/<head([^>]*)>/i,'<head$1>'+csp);
+   status('Loaded '+(id==='drive-mad'?'Drive Mad':'Rocketpult')+' through the Render WSS relay.');
+   help('Game files and dependencies are fetched by Render and relayed over the existing WebSocket connection. The game frame is blocked from making network connections.');
+   return;
+  }
+  if(event.source===frame.contentWindow&&m.type==='pixel-arcade-asset-request'){
+   window.parent.postMessage(m,'*');return;
+  }
+  if(event.source===window.parent&&m.type==='pixel-arcade-asset-response'){
+   frame.contentWindow.postMessage(m,'*');return;
+  }
+ };
+ window.addEventListener('message',relayMessage);
+ window.parent.postMessage({type:'pixel-arcade-game-page-request',requestId,gameId:id},'*');
+ status('Requesting '+(id==='drive-mad'?'Drive Mad':'Rocketpult')+' from Render over WSS…');
+ help('The Chromebook makes no direct game-host or CDN requests.');
+ return()=>{finished=true;window.removeEventListener('message',relayMessage);frame.srcdoc='about:blank';};
 }
 function el(tag,cls,parent=mount,txt){const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;parent.append(n);return n}
 function btn(txt,cls='secondary',parent=mount){return el('button',cls,parent,txt)}
