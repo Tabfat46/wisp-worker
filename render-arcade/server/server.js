@@ -3,6 +3,7 @@ const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { WebSocketServer, WebSocket } = require('ws');
+const { Readable } = require('node:stream');
 
 const PORT = Number(process.env.PORT || 10000);
 const HOST = '0.0.0.0';
@@ -35,10 +36,100 @@ function json(res, status, body) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(text) });
   res.end(text);
 }
-const server = http.createServer((req, res) => {
+const GAME_SOURCES = {
+  'drive-mad': {
+    page: path.join(__dirname, 'public', 'games', 'drive-mad.html'),
+    assetBase: 'https://cdn.jsdelivr.net/gh/genizy/dmad-poki@49b5ab6b987f5f3be58f9dae59c92e8fc1aab9b0/'
+  },
+  'rocketpult': {
+    page: path.join(__dirname, 'public', 'games', 'rocketpult.html'),
+    assetBase: 'https://cdn.jsdelivr.net/gh/bubbls/UGS-Assets@ec8266803033af2bafaaa27fde46d185a82c4eaa/rocketpult/'
+  }
+};
+
+async function proxyGameAsset(req, res, url, gameId, relativePath) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return json(res, 405, { error: 'Only GET and HEAD are supported.' });
+  }
+
+  let segments;
+  try {
+    segments = relativePath.split('/').map(decodeURIComponent);
+  } catch {
+    return json(res, 400, { error: 'Invalid asset path.' });
+  }
+  if (!segments.length || segments.some(part =>
+    !part || part === '.' || part === '..' || /[\\\\/\\0-\\x1f]/.test(part)
+  )) {
+    return json(res, 400, { error: 'Invalid asset path.' });
+  }
+
+  const source = GAME_SOURCES[gameId];
+  const target = new URL(segments.map(encodeURIComponent).join('/'), source.assetBase);
+  target.search = url.search;
+
+  const requestHeaders = {};
+  if (req.headers.range) requestHeaders.Range = req.headers.range;
+  if (req.headers['if-none-match']) requestHeaders['If-None-Match'] = req.headers['if-none-match'];
+  if (req.headers['if-modified-since']) requestHeaders['If-Modified-Since'] = req.headers['if-modified-since'];
+
+  try {
+    const upstream = await fetch(target, {
+      method: req.method,
+      headers: requestHeaders,
+      redirect: 'follow'
+    });
+    const headers = {
+      'content-type': upstream.headers.get('content-type') || 'application/octet-stream',
+      'x-content-type-options': 'nosniff'
+    };
+    for (const name of ['content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) {
+      const value = upstream.headers.get(name);
+      if (value) headers[name] = value;
+    }
+    headers['cache-control'] = upstream.ok
+      ? 'public, max-age=86400'
+      : 'no-store';
+    res.writeHead(upstream.status, headers);
+    if (req.method === 'HEAD' || !upstream.body) return res.end();
+    Readable.fromWeb(upstream.body).pipe(res);
+  } catch (err) {
+    console.error('Game asset proxy failed:', gameId, relativePath, err);
+    if (!res.headersSent) json(res, 502, { error: 'The upstream game asset could not be fetched.' });
+    else res.destroy(err);
+  }
+}
+
+const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', 'http://localhost');
   if (req.method === 'GET' && url.pathname === '/healthz') return json(res, 200, { ok: true, service: 'pixel-arcade-wss', protocol: 1 });
-  if (req.method === 'GET' && url.pathname === '/') return json(res, 200, { service: 'Pixel Arcade file-transfer server', websocket: '/ws', health: '/healthz', note: 'The arcade package is delivered over a public, read-only WebSocket endpoint.' });
+  if (req.method === 'GET' && url.pathname === '/') return json(res, 200, {
+    service: 'Pixel Arcade file-transfer server',
+    websocket: '/ws',
+    health: '/healthz',
+    gamePages: ['/games/drive-mad', '/games/rocketpult'],
+    gameAssets: 'Only the pinned Drive Mad and Rocketpult CDN asset paths are proxied.'
+  });
+
+  const gamePage = url.pathname.match(/^\\/games\\/(drive-mad|rocketpult)\\/?$/);
+  if (gamePage && (req.method === 'GET' || req.method === 'HEAD')) {
+    try {
+      const html = await fs.readFile(GAME_SOURCES[gamePage[1]].page);
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-cache',
+        'x-content-type-options': 'nosniff'
+      });
+      return req.method === 'HEAD' ? res.end() : res.end(html);
+    } catch (err) {
+      console.error('Game page read failed:', gamePage[1], err);
+      return json(res, 500, { error: 'The game page could not be read on the server.' });
+    }
+  }
+
+  const asset = url.pathname.match(/^\\/assets\\/(drive-mad|rocketpult)\\/(.+)$/);
+  if (asset) return proxyGameAsset(req, res, url, asset[1], asset[2]);
+
   return json(res, 404, { error: 'Not found' });
 });
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
