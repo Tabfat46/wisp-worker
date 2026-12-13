@@ -66,7 +66,7 @@ async function fetchGameAsset(gameId, relativePath) {
   const upstream = await fetch(target, { redirect: 'follow', signal: AbortSignal.timeout(30000) });
   if (!upstream.ok) throw new Error('Upstream asset returned HTTP ' + upstream.status + '.');
   const bytes = Buffer.from(await upstream.arrayBuffer());
-  if (bytes.byteLength > 12 * 1024 * 1024) throw new Error('Asset exceeds the 12 MB transfer limit.');
+  if (bytes.byteLength > 32 * 1024 * 1024) throw new Error('Asset exceeds the 32 MB transfer limit.');
   return { bytes, mimeType: mimeFor(relativePath, upstream.headers.get('content-type')) };
 }
 async function prepareGamePage(gameId) {
@@ -91,9 +91,9 @@ async function prepareGamePage(gameId) {
   const bootstrap = '<script>' + String.raw` 
 (()=>{'use strict';
 const GAME_ID='__GAME_ID__', BASE='https://pixel-arcade.invalid/'+GAME_ID+'/';
-const pending=new Map();let serial=0;
+const pending=new Map(),assetCache=new Map();let serial=0;
 function assetPath(input){let u;try{u=new URL(typeof input==='string'?input:input.url,BASE)}catch{return null}if(u.hostname!=='pixel-arcade.invalid'||!u.pathname.startsWith('/'+GAME_ID+'/'))return null;return u.pathname.slice(('/'+GAME_ID+'/').length)+u.search}
-function request(path){return new Promise((resolve,reject)=>{const requestId=GAME_ID+'-'+(++serial)+'-'+Math.random().toString(36).slice(2);pending.set(requestId,{resolve,reject});parent.postMessage({type:'pixel-arcade-asset-request',requestId,gameId:GAME_ID,path},'*');setTimeout(()=>{if(pending.has(requestId)){pending.delete(requestId);reject(new Error('Asset request timed out: '+path))}},45000)})}
+function request(path){if(assetCache.has(path))return assetCache.get(path);const promise=new Promise((resolve,reject)=>{const requestId=GAME_ID+'-'+(++serial)+'-'+Math.random().toString(36).slice(2);pending.set(requestId,{resolve,reject});parent.postMessage({type:'pixel-arcade-asset-request',requestId,gameId:GAME_ID,path},'*');setTimeout(()=>{if(pending.has(requestId)){pending.delete(requestId);assetCache.delete(path);reject(new Error('Asset request timed out: '+path))}},45000)});assetCache.set(path,promise);promise.catch(()=>assetCache.delete(path));return promise}
 window.addEventListener('message',event=>{const m=event.data;if(!m||m.type!=='pixel-arcade-asset-response'||!pending.has(m.requestId))return;const p=pending.get(m.requestId);pending.delete(m.requestId);if(m.error){p.reject(new Error(m.error));return}try{const raw=atob(m.base64||''),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);p.resolve({bytes,mimeType:m.mimeType||'application/octet-stream'})}catch(e){p.reject(e)}});
 const nativeFetch=window.fetch.bind(window);
 window.fetch=function(input,init){const path=assetPath(input);if(path===null)return nativeFetch(input,init);return request(path).then(r=>new Response(r.bytes,{status:200,headers:{'content-type':r.mimeType}}))};
@@ -110,6 +110,14 @@ class RelayXHR{
  abort(){this.readyState=0;this._fire('abort')}
 }
 window.XMLHttpRequest=RelayXHR;
+function relaySrcProperty(proto){
+ const descriptor=Object.getOwnPropertyDescriptor(proto,'src');
+ if(!descriptor||!descriptor.set||!descriptor.get)return;
+ Object.defineProperty(proto,'src',{configurable:true,enumerable:descriptor.enumerable,get(){return descriptor.get.call(this)},set(value){const path=assetPath(value);if(path===null){descriptor.set.call(this,value);return}request(path).then(r=>descriptor.set.call(this,URL.createObjectURL(new Blob([r.bytes],{type:r.mimeType})))).catch(e=>console.error('Dynamic game asset relay failed',path,e))}});
+}
+if(window.HTMLImageElement)relaySrcProperty(HTMLImageElement.prototype);
+if(window.HTMLMediaElement)relaySrcProperty(HTMLMediaElement.prototype);
+if(window.HTMLSourceElement)relaySrcProperty(HTMLSourceElement.prototype);
 async function cssWithRelays(text,basePath){const matches=[...text.matchAll(/url\((['"]?)(.*?)\1\)/gi)];for(const m of matches){const raw=m[2].trim();if(!raw||/^(data:|blob:|#|https?:|\/\/)/i.test(raw))continue;try{const path=new URL(raw,'https://pixel-arcade.invalid/'+GAME_ID+'/'+basePath).pathname.slice(('/'+GAME_ID+'/').length);const r=await request(path);const blob=URL.createObjectURL(new Blob([r.bytes],{type:r.mimeType}));text=text.replace(m[0],'url("'+blob+'")')}catch(e){console.warn('CSS asset relay failed',raw,e)}}return text}
 async function loadResources(){
  const links=[...document.querySelectorAll('link[data-wss-href]')];
