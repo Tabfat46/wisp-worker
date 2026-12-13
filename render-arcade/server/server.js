@@ -81,7 +81,7 @@ async function prepareGamePage(gameId) {
       ? attrs.match(/\s+href\s*=\s*(?:"([^"]*)"|'([^']*)')/i)
       : attrs.match(/\s+src\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
     if (!match) return tag;
-    if (lower === 'link' && !/\\bstylesheet\\b/i.test(attrs)) return '';
+    if (lower === 'link' && !/\bstylesheet\b/i.test(attrs)) return '';
     const value = match[1] !== undefined ? match[1] : match[2];
     if (/^(data:|blob:|#|javascript:)/i.test(value)) return tag;
     if (lower === 'script' && /register-sw\.js(?:[?#]|$)/i.test(value)) return '';
