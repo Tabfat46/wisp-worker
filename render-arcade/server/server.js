@@ -39,11 +39,11 @@ function json(res, status, body) {
 const GAME_SOURCES = {
   'drive-mad': {
     page: path.join(__dirname, 'public', 'games', 'drive-mad.html'),
-    assetBase: 'https://cdn.jsdelivr.net/gh/genizy/dmad-poki@49b5ab6b987f5f3be58f9dae59c92e8fc1aab9b0/'
+    assetBase: 'https://raw.githubusercontent.com/finalities/dmad-poki/49b5ab6b987f5f3be58f9dae59c92e8fc1aab9b0/'
   },
   'rocketpult': {
     page: path.join(__dirname, 'public', 'games', 'rocketpult.html'),
-    assetBase: 'https://cdn.jsdelivr.net/gh/bubbls/UGS-Assets@ec8266803033af2bafaaa27fde46d185a82c4eaa/rocketpult/'
+    assetBase: 'https://raw.githubusercontent.com/bubbls/UGS-Assets/ec8266803033af2bafaaa27fde46d185a82c4eaa/rocketpult/'
   }
 };
 
@@ -66,7 +66,7 @@ async function fetchGameAsset(gameId, relativePath) {
   if (!source) throw new Error('Unknown game.');
   const safePath = safeAssetPath(relativePath);
   const target = new URL(safePath, source.assetBase);
-  const upstream = await fetch(target, { redirect: 'follow', signal: AbortSignal.timeout(30000) });
+  const upstream = await fetch(target, { headers: { 'user-agent': 'Mozilla/5.0 PixelArcadeRender/1.0', 'accept': '*/*' }, redirect: 'follow', signal: AbortSignal.timeout(30000) });
   if (!upstream.ok) throw new Error('Upstream asset returned HTTP ' + upstream.status + '.');
   const bytes = Buffer.from(await upstream.arrayBuffer());
   if (bytes.byteLength > 32 * 1024 * 1024) throw new Error('Asset exceeds the 32 MB transfer limit.');
