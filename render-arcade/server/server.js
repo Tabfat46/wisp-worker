@@ -126,10 +126,11 @@ async function loadResources(){
  for(const el of scripts){const raw=el.getAttribute('data-wss-src');try{const path=assetPath(raw);if(path===null)continue;const r=await request(path);const script=document.createElement('script');script.textContent=new TextDecoder().decode(r.bytes);el.replaceWith(script)}catch(e){console.error('Script relay failed',raw,e);el.remove()}}
  const media=[...document.querySelectorAll('[data-wss-src]')];
  for(const el of media){const raw=el.getAttribute('data-wss-src');try{const path=assetPath(raw);if(path===null)continue;const r=await request(path);el.src=URL.createObjectURL(new Blob([r.bytes],{type:r.mimeType}));el.removeAttribute('data-wss-src')}catch(e){console.error('Media relay failed',raw,e)}}
- document.dispatchEvent(new Event('DOMContentLoaded',{bubbles:true}));window.dispatchEvent(new Event('load'));
+ document.removeEventListener('DOMContentLoaded',holdReady,true);window.removeEventListener('load',holdLoad,true);document.dispatchEvent(new Event('DOMContentLoaded',{bubbles:true}));window.dispatchEvent(new Event('load'));
 }
-document.addEventListener('DOMContentLoaded',e=>{e.stopImmediatePropagation();loadResources().catch(err=>console.error('WSS game loader failed',err))},true);
-window.addEventListener('load',e=>e.stopImmediatePropagation(),true);
+const holdReady=e=>{e.stopImmediatePropagation();loadResources().catch(err=>console.error('WSS game loader failed',err))},holdLoad=e=>e.stopImmediatePropagation();
+document.addEventListener('DOMContentLoaded',holdReady,true);
+window.addEventListener('load',holdLoad,true);
 })();`.replace('__GAME_ID__', gameId) + '</script>';
   html = html.replace(/<head\b[^>]*>/i, match => match + '<base href="https://pixel-arcade.invalid/' + gameId + '/">' + bootstrap);
   return html;
