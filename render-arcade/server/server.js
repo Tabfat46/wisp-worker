@@ -50,7 +50,7 @@ const GAME_SOURCES = {
 function safeAssetPath(relativePath) {
   let parts;
   try { parts = relativePath.split('/').map(decodeURIComponent); } catch { throw new Error('Invalid asset path.'); }
-  if (!parts.length || parts.some(part => !part || part === '.' || part === '..' || part.includes('/') || part.includes(String.fromCharCode(92)) || /[\\x00-\\x1f\\x7f]/.test(part))) throw new Error('Invalid asset path.');
+  if (!parts.length || parts.some(part => !part || part === '.' || part === '..' || part.includes('/') || part.includes(String.fromCharCode(92)) || /[\x00-\x1f\x7f]/.test(part))) throw new Error('Invalid asset path.');
   return parts.map(encodeURIComponent).join('/');
 }
 function mimeFor(pathname, upstreamType) {
@@ -66,30 +66,30 @@ async function fetchGameAsset(gameId, relativePath) {
   const upstream = await fetch(target, { redirect: 'follow', signal: AbortSignal.timeout(30000) });
   if (!upstream.ok) throw new Error('Upstream asset returned HTTP ' + upstream.status + '.');
   const bytes = Buffer.from(await upstream.arrayBuffer());
-  const maxBytes = 12 * 1024 * 1024;
-  if (bytes.byteLength > maxBytes) throw new Error('Asset exceeds the 12 MB transfer limit.');
+  if (bytes.byteLength > 12 * 1024 * 1024) throw new Error('Asset exceeds the 12 MB transfer limit.');
   return { bytes, mimeType: mimeFor(relativePath, upstream.headers.get('content-type')) };
 }
 async function prepareGamePage(gameId) {
   const source = GAME_SOURCES[gameId];
   if (!source) throw new Error('Unknown game.');
   let html = await fs.readFile(source.page, 'utf8');
-  html = html.replace(/<base\\b[^>]*>/gi, '');
-  // The game iframe is network-isolated. Its resources are loaded by the WSS bridge.
-  html = html.replace(/<(script|link|img|source|audio|video|track)\\b([^>]*)>/gi, (tag, name, attrs) => {
-    const attr = name.toLowerCase() === 'link' ? 'href' : 'src';
-    const re = new RegExp('\\\\s' + attr + '\\\\s*=\\\\s*("([^"]*)"|\\\\'([^\\\\']*)\\\\')', 'i');
-    const match = attrs.match(re);
+  html = html.replace(/<base\b[^>]*>/gi, '');
+  html = html.replace(/<(script|link|img|source|audio|video|track)\b([^>]*)>/gi, (tag, name, attrs) => {
+    const lower = name.toLowerCase();
+    const attr = lower === 'link' ? 'href' : 'src';
+    const match = lower === 'link'
+      ? attrs.match(/\s+href\s*=\s*(?:"([^"]*)"|'([^']*)')/i)
+      : attrs.match(/\s+src\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
     if (!match) return tag;
-    const value = match[2] !== undefined ? match[2] : match[3];
+    const value = match[1] !== undefined ? match[1] : match[2];
     if (/^(data:|blob:|#|javascript:)/i.test(value)) return tag;
-    const nextAttrs = attrs.replace(re, ' data-wss-' + attr + '="$2$3"');
-    if (name.toLowerCase() === 'script' && /register-sw\\.js(?:[?#]|$)/i.test(value)) return '';
+    if (lower === 'script' && /register-sw\.js(?:[?#]|$)/i.test(value)) return '';
+    const nextAttrs = attrs.replace(match[0], ' data-wss-' + attr + '="' + value.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"');
     return '<' + name + nextAttrs + '>';
   });
-  const bootstrap = `<script>
+  const bootstrap = '<script>' + String.raw\` 
 (()=>{'use strict';
-const GAME_ID=${JSON.stringify(gameId)}, BASE='https://pixel-arcade.invalid/'+GAME_ID+'/';
+const GAME_ID='__GAME_ID__', BASE='https://pixel-arcade.invalid/'+GAME_ID+'/';
 const pending=new Map();let serial=0;
 function assetPath(input){let u;try{u=new URL(typeof input==='string'?input:input.url,BASE)}catch{return null}if(u.hostname!=='pixel-arcade.invalid'||!u.pathname.startsWith('/'+GAME_ID+'/'))return null;return u.pathname.slice(('/'+GAME_ID+'/').length)+u.search}
 function request(path){return new Promise((resolve,reject)=>{const requestId=GAME_ID+'-'+(++serial)+'-'+Math.random().toString(36).slice(2);pending.set(requestId,{resolve,reject});parent.postMessage({type:'pixel-arcade-asset-request',requestId,gameId:GAME_ID,path},'*');setTimeout(()=>{if(pending.has(requestId)){pending.delete(requestId);reject(new Error('Asset request timed out: '+path))}},45000)})}
@@ -97,9 +97,9 @@ window.addEventListener('message',event=>{const m=event.data;if(!m||m.type!=='pi
 const nativeFetch=window.fetch.bind(window);
 window.fetch=function(input,init){const path=assetPath(input);if(path===null)return nativeFetch(input,init);return request(path).then(r=>new Response(r.bytes,{status:200,headers:{'content-type':r.mimeType}}))};
 class RelayXHR{
- constructor(){this.readyState=0;this.status=0;this.statusText='';this.responseType='';this.response=null;this.responseText='';this.responseURL='';this.onreadystatechange=null;this.onload=null;this.onerror=null;this.onprogress=null;this._headers={};this._listeners={};}
+ constructor(){this.readyState=0;this.status=0;this.statusText='';this.responseType='';this.response=null;this.responseText='';this.responseURL='';this.onreadystatechange=null;this.onload=null;this.onerror=null;this.onprogress=null;this._listeners={};}
  open(method,url,async=true){this._method=method;this._url=url;this._async=async!==false;this.readyState=1;this._fire('readystatechange')}
- setRequestHeader(k,v){this._headers[k]=v}
+ setRequestHeader(){}
  getResponseHeader(k){return k.toLowerCase()==='content-type'?this._mime:null}
  getAllResponseHeaders(){return this._mime?'content-type: '+this._mime+'\\r\\n':''}
  addEventListener(k,fn){(this._listeners[k] ||= []).push(fn)}
@@ -109,21 +109,20 @@ class RelayXHR{
  abort(){this.readyState=0;this._fire('abort')}
 }
 window.XMLHttpRequest=RelayXHR;
-async function cssWithRelays(text,basePath){const matches=[...text.matchAll(/url\\((['"]?)(.*?)\\1\\)/gi)];for(const m of matches){const raw=m[2].trim();if(!raw||/^(data:|blob:|#|https?:|\\/\\/)/i.test(raw))continue;try{const path=new URL(raw,'https://pixel-arcade.invalid/'+GAME_ID+'/'+basePath).pathname.slice(('/'+GAME_ID+'/').length);const r=await request(path);const blob=URL.createObjectURL(new Blob([r.bytes],{type:r.mimeType}));text=text.replace(m[0],'url("'+blob+'")')}catch(e){console.warn('CSS asset relay failed',raw,e)}}return text}
+async function cssWithRelays(text,basePath){const matches=[...text.matchAll(/url\((['"]?)(.*?)\1\)/gi)];for(const m of matches){const raw=m[2].trim();if(!raw||/^(data:|blob:|#|https?:|\/\/)/i.test(raw))continue;try{const path=new URL(raw,'https://pixel-arcade.invalid/'+GAME_ID+'/'+basePath).pathname.slice(('/'+GAME_ID+'/').length);const r=await request(path);const blob=URL.createObjectURL(new Blob([r.bytes],{type:r.mimeType}));text=text.replace(m[0],'url("'+blob+'")')}catch(e){console.warn('CSS asset relay failed',raw,e)}}return text}
 async function loadResources(){
  const links=[...document.querySelectorAll('link[data-wss-href]')];
- for(const el of links){const raw=el.getAttribute('data-wss-href');try{const path=assetPath(raw);if(path===null)continue;const r=await request(path);let css=new TextDecoder().decode(r.bytes);css=await cssWithRelays(css,path.split('?')[0]);const blob=URL.createObjectURL(new Blob([css],{type:'text/css'}));el.href=blob;el.removeAttribute('data-wss-href')}catch(e){console.error('Stylesheet relay failed',raw,e)}}
+ for(const el of links){const raw=el.getAttribute('data-wss-href');try{const path=assetPath(raw);if(path===null)continue;const r=await request(path);let css=new TextDecoder().decode(r.bytes);css=await cssWithRelays(css,path.split('?')[0]);el.href=URL.createObjectURL(new Blob([css],{type:'text/css'}));el.removeAttribute('data-wss-href')}catch(e){console.error('Stylesheet relay failed',raw,e)}}
  const scripts=[...document.querySelectorAll('script[data-wss-src]')];
- for(const el of scripts){const raw=el.getAttribute('data-wss-src');try{const path=assetPath(raw);if(path===null)continue;const r=await request(path);const code=new TextDecoder().decode(r.bytes);const script=document.createElement('script');script.textContent=code;script.dataset.wssLoaded=raw;el.replaceWith(script)}catch(e){console.error('Script relay failed',raw,e);el.remove()}}
+ for(const el of scripts){const raw=el.getAttribute('data-wss-src');try{const path=assetPath(raw);if(path===null)continue;const r=await request(path);const script=document.createElement('script');script.textContent=new TextDecoder().decode(r.bytes);el.replaceWith(script)}catch(e){console.error('Script relay failed',raw,e);el.remove()}}
  const media=[...document.querySelectorAll('[data-wss-src]')];
  for(const el of media){const raw=el.getAttribute('data-wss-src');try{const path=assetPath(raw);if(path===null)continue;const r=await request(path);el.src=URL.createObjectURL(new Blob([r.bytes],{type:r.mimeType}));el.removeAttribute('data-wss-src')}catch(e){console.error('Media relay failed',raw,e)}}
  document.dispatchEvent(new Event('DOMContentLoaded',{bubbles:true}));window.dispatchEvent(new Event('load'));
 }
 document.addEventListener('DOMContentLoaded',e=>{e.stopImmediatePropagation();loadResources().catch(err=>console.error('WSS game loader failed',err))},true);
 window.addEventListener('load',e=>e.stopImmediatePropagation(),true);
-})();
-</script>`;
-  html = html.replace(/<head\\b[^>]*>/i, match => match + '<base href="https://pixel-arcade.invalid/' + gameId + '/">' + bootstrap);
+})();\`.replace('__GAME_ID__',' + gameId + ') + '</script>';
+  html = html.replace(/<head\b[^>]*>/i, match => match + '<base href="https://pixel-arcade.invalid/' + gameId + '/">' + bootstrap);
   return html;
 }
 
