@@ -196,12 +196,12 @@ const gameRelay=(()=>{
   if(socket&&(socket.readyState===WebSocket.OPEN||socket.readyState===WebSocket.CONNECTING))return;
   try{socket=new WebSocket('wss://pixel-arcade-wss-o9ou.onrender.com/ws')}catch(e){schedule();return}
   socket.addEventListener('open',()=>{retries=0;clearTimeout(retryTimer);while(queue.length&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify(queue.shift()));status('Connected to Render through WSS.');});
-  socket.addEventListener('message',ev=>{let msg;try{msg=JSON.parse(ev.data)}catch{return}if(msg.type==='hello'||msg.type==='pong')return;const done=pending.get(msg.requestId);if(done){pending.delete(msg.requestId);done(msg)}});
-  socket.addEventListener('close',()=>{socket=null;schedule()});
+  socket.addEventListener('message',ev=>{let msg;try{msg=JSON.parse(ev.data)}catch{return}if(msg.type==='hello'||msg.type==='pong')return;const done=pending.get(msg.requestId);if(done){pending.delete(msg.requestId);done.callback(msg)}});
+  socket.addEventListener('close',()=>{socket=null;queue.length=0;for(const item of pending.values())queue.push(item.message);schedule()});
   socket.addEventListener('error',()=>{try{socket.close()}catch{}});
  }
  function schedule(){if(retryTimer)return;const delay=Math.min(30000,1000*Math.pow(2,Math.min(retries++,5)));retryTimer=setTimeout(()=>{retryTimer=null;connect()},delay)}
- function request(type,data,callback){const requestId='arcade-'+(++serial)+'-'+Math.random().toString(36).slice(2);pending.set(requestId,callback);const message={type,requestId,...data};if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify(message));else{queue.push(message);connect()}return requestId}
+ function request(type,data,callback){const requestId='arcade-'+(++serial)+'-'+Math.random().toString(36).slice(2);const message={type,requestId,...data};pending.set(requestId,{callback,message});if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify(message));else{queue.push(message);connect()}return requestId}
  connect();
  return {request,connect};
 })();
