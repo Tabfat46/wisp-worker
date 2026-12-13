@@ -190,6 +190,21 @@ function openGame(id){const g=games.find(x=>x.id===id);if(!g)return;activeId=id;
 function closeGame(){if(cleanup){cleanup();cleanup=null}modal.classList.remove('open');document.body.style.overflow='';mount.innerHTML='';activeId=null;render()}
 $('#close').addEventListener('click',closeGame);modal.addEventListener('click',e=>{if(e.target===modal)closeGame()});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modal.classList.contains('open'))closeGame()});$('#restart').addEventListener('click',()=>startGame());
 function startGame(){if(cleanup){cleanup();cleanup=null}mount.innerHTML='';score('');status('Ready when you are.');if(activeId==='drive-mad'||activeId==='rocketpult'){cleanup=remoteGame(activeId)||null;return}const fn=({snake,2048:game2048,tetris,mines,breakout,pong,space,flap,tic,memory,simon,whack,reaction,aim,slide,lights,word,guess,rps,maze})[activeId];if(fn)cleanup=fn()||null;else cleanup=bonusGame(activeId)||null;}
+const gameRelay=(()=>{
+ const pending=new Map(),queue=[];let socket=null,retries=0,retryTimer=null,serial=0;
+ function connect(){
+  if(socket&&(socket.readyState===WebSocket.OPEN||socket.readyState===WebSocket.CONNECTING))return;
+  try{socket=new WebSocket('wss://pixel-arcade-wss-o9ou.onrender.com/ws')}catch(e){schedule();return}
+  socket.addEventListener('open',()=>{retries=0;clearTimeout(retryTimer);while(queue.length&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify(queue.shift()));status('Connected to Render through WSS.');});
+  socket.addEventListener('message',ev=>{let msg;try{msg=JSON.parse(ev.data)}catch{return}if(msg.type==='hello'||msg.type==='pong')return;const done=pending.get(msg.requestId);if(done){pending.delete(msg.requestId);done(msg)}});
+  socket.addEventListener('close',()=>{socket=null;schedule()});
+  socket.addEventListener('error',()=>{try{socket.close()}catch{}});
+ }
+ function schedule(){if(retryTimer)return;const delay=Math.min(30000,1000*Math.pow(2,Math.min(retries++,5)));retryTimer=setTimeout(()=>{retryTimer=null;connect()},delay)}
+ function request(type,data,callback){const requestId='arcade-'+(++serial)+'-'+Math.random().toString(36).slice(2);pending.set(requestId,callback);const message={type,requestId,...data};if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify(message));else{queue.push(message);connect()}return requestId}
+ connect();
+ return {request,connect};
+})();
 function remoteGame(id){
  const frame=el('iframe','remote-game-frame');
  frame.title=id==='drive-mad'?'Drive Mad':'Rocketpult';
@@ -197,30 +212,27 @@ function remoteGame(id){
  frame.allowFullscreen=true;
  frame.setAttribute('sandbox','allow-scripts allow-forms allow-pointer-lock allow-modals allow-same-origin');
  frame.srcdoc='<p style="font:16px system-ui;color:white;padding:24px;background:#10111a">Requesting game from Render over WSS…</p>';
- const requestId='game-'+id+'-'+Date.now()+'-'+Math.random().toString(36).slice(2);
- let finished=false;
+ let disposed=false;
+ const requestId=gameRelay.request('get_game_page',{gameId:id},msg=>{
+  if(disposed)return;
+  if(msg.error){frame.srcdoc='<p style="font:16px system-ui;color:#ff849e;padding:24px;background:#10111a">Could not load game: '+String(msg.error).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</p>';return}
+  const csp="<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; style-src 'unsafe-inline' blob: data:; img-src blob: data:; media-src blob: data:; font-src blob: data:; worker-src blob:; frame-src blob: data:; connect-src 'none'; form-action 'none'\">";
+  frame.srcdoc=msg.html.replace(/<head([^>]*)>/i,'<head$1>'+csp);
+  status('Loaded '+(id==='drive-mad'?'Drive Mad':'Rocketpult')+' through the Render WSS relay.');
+  help('Render fetches the game and its dependencies. The Chromebook receives them over WSS; the game frame cannot make network connections.');
+ });
  const relayMessage=event=>{
-  const m=event.data;if(!m||typeof m!=='object')return;
-  if(event.source===window.parent&&m.type==='pixel-arcade-game-page-response'&&m.requestId===requestId){
-   if(m.error){frame.srcdoc='<p style="font:16px system-ui;color:#ff849e;padding:24px;background:#10111a">Could not load game: '+String(m.error).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</p>';return}
-   const csp="<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; style-src 'unsafe-inline' blob: data:; img-src blob: data:; media-src blob: data:; font-src blob: data:; worker-src blob:; frame-src blob: data:; connect-src 'none'; form-action 'none'\">";
-   frame.srcdoc=m.html.replace(/<head([^>]*)>/i,'<head$1>'+csp);
-   status('Loaded '+(id==='drive-mad'?'Drive Mad':'Rocketpult')+' through the Render WSS relay.');
-   help('Game files and dependencies are fetched by Render and relayed over the existing WebSocket connection. The game frame is blocked from making network connections.');
-   return;
-  }
-  if(event.source===frame.contentWindow&&m.type==='pixel-arcade-asset-request'){
-   window.parent.postMessage(m,'*');return;
-  }
-  if(event.source===window.parent&&m.type==='pixel-arcade-asset-response'){
-   frame.contentWindow.postMessage(m,'*');return;
-  }
+  if(event.source!==frame.contentWindow||!event.data||event.data.type!=='pixel-arcade-asset-request')return;
+  const m=event.data;
+  gameRelay.request('get_game_asset',{gameId:m.gameId,path:m.path},response=>{
+   if(disposed)return;
+   frame.contentWindow.postMessage({type:'pixel-arcade-asset-response',requestId:response.requestId,gameId:response.gameId,base64:response.base64,mimeType:response.mimeType,error:response.error},'*');
+  });
  };
  window.addEventListener('message',relayMessage);
- window.parent.postMessage({type:'pixel-arcade-game-page-request',requestId,gameId:id},'*');
  status('Requesting '+(id==='drive-mad'?'Drive Mad':'Rocketpult')+' from Render over WSS…');
- help('The Chromebook makes no direct game-host or CDN requests.');
- return()=>{finished=true;window.removeEventListener('message',relayMessage);frame.srcdoc='about:blank';};
+ help('All game content is delivered through the Render WebSocket connection.');
+ return()=>{disposed=true;window.removeEventListener('message',relayMessage);frame.srcdoc='about:blank'};
 }
 function el(tag,cls,parent=mount,txt){const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;parent.append(n);return n}
 function btn(txt,cls='secondary',parent=mount){return el('button',cls,parent,txt)}
