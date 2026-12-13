@@ -58,9 +58,15 @@ async function proxyGameAsset(req, res, url, gameId, relativePath) {
   } catch {
     return json(res, 400, { error: 'Invalid asset path.' });
   }
-  if (!segments.length || segments.some(part =>
-    !part || part === '.' || part === '..' || /[\\\\/\\0-\\x1f]/.test(part)
-  )) {
+  const unsafe = segments.some(part => {
+    if (!part || part === '.' || part === '..' || part.includes('/') || part.includes(String.fromCharCode(92))) return true;
+    for (const ch of part) {
+      const code = ch.charCodeAt(0);
+      if (code < 32 || code === 127) return true;
+    }
+    return false;
+  });
+  if (!segments.length || unsafe) {
     return json(res, 400, { error: 'Invalid asset path.' });
   }
 
@@ -111,10 +117,13 @@ const server = http.createServer(async (req, res) => {
     gameAssets: 'Only the pinned Drive Mad and Rocketpult CDN asset paths are proxied.'
   });
 
-  const gamePage = url.pathname.match(/^\\/games\\/(drive-mad|rocketpult)\\/?$/);
-  if (gamePage && (req.method === 'GET' || req.method === 'HEAD')) {
+  const pathParts = url.pathname.split('/').filter(Boolean);
+  const gameId = pathParts.length === 2 && pathParts[0] === 'games' && GAME_SOURCES[pathParts[1]]
+    ? pathParts[1]
+    : null;
+  if (gameId && (req.method === 'GET' || req.method === 'HEAD')) {
     try {
-      const html = await fs.readFile(GAME_SOURCES[gamePage[1]].page);
+      const html = await fs.readFile(GAME_SOURCES[gameId].page);
       res.writeHead(200, {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'no-cache',
@@ -122,13 +131,14 @@ const server = http.createServer(async (req, res) => {
       });
       return req.method === 'HEAD' ? res.end() : res.end(html);
     } catch (err) {
-      console.error('Game page read failed:', gamePage[1], err);
+      console.error('Game page read failed:', gameId, err);
       return json(res, 500, { error: 'The game page could not be read on the server.' });
     }
   }
 
-  const asset = url.pathname.match(/^\\/assets\\/(drive-mad|rocketpult)\\/(.+)$/);
-  if (asset) return proxyGameAsset(req, res, url, asset[1], asset[2]);
+  if (pathParts.length >= 3 && pathParts[0] === 'assets' && GAME_SOURCES[pathParts[1]]) {
+    return proxyGameAsset(req, res, url, pathParts[1], pathParts.slice(2).join('/'));
+  }
 
   return json(res, 404, { error: 'Not found' });
 });
