@@ -5,7 +5,7 @@
 </style></head><body><main class="wrap"><header class="head"><div class="brand"><span class="mark">✦</span> PIXEL ARCADE <span style="color:#aab0c4;font-size:11px">TRANSFER CLIENT</span></div><span style="color:#8e95b0;font-size:11px">v1 · WSS</span></header>
 <section id="connect-panel" class="panel hero"><h1>Your arcade.<br>Loaded from Render.</h1><p>This Chromebook file is just the launcher. It downloads the self-contained 50-game arcade from your Render WebSocket server, then runs the games locally inside this page.</p>
 <form id="connect-form" class="form"><div class="row"><label for="endpoint">RENDER WEBSOCKET ADDRESS</label><input id="endpoint" type="url" placeholder="wss://your-service.onrender.com/ws" autocomplete="url" required></div><div class="buttons"><button class="button" id="connect-btn" type="submit">Connect &amp; load 52 games</button><button class="button secondary" id="retry-btn" type="button" disabled>Retry connection</button></div></form>
-<div id="status" class="status" role="status" aria-live="polite">Ready. Enter your Render WSS address.</div><p class="note">This client only requests the arcade package from your own server. It is not a general-purpose proxy and does not fetch arbitrary websites.</p></section>
+<div id="status" class="status" role="status" aria-live="polite">Ready. Enter your Render WSS address.</div><p class="note">All Chromebook network traffic for the arcade and its games goes through this one WSS connection. Render fetches approved game files upstream and relays them back; the game frame is network-blocked.</p></section>
 <section id="frame-wrap" class="frame-wrap"><div class="frame-head"><strong>52 games are loaded on this device</strong><button class="button secondary" id="back-btn" type="button">Back to launcher</button></div><iframe id="game-frame" class="game-frame" title="Pixel Arcade game library" sandbox="allow-scripts allow-forms allow-pointer-lock allow-modals"></iframe></section></main>
 <script>
 (()=>{'use strict';
@@ -20,14 +20,22 @@
   try{socket=new WebSocket(lastEndpoint)}catch(e){connectBtn.disabled=false;retryBtn.disabled=false;setStatus('Could not create WebSocket: '+e.message,'bad');scheduleRetry();return}
   socket.addEventListener('open',()=>{retries=0;setStatus('Connected. Waiting for the file-transfer server…')});
   socket.addEventListener('message',ev=>{let msg;try{msg=JSON.parse(ev.data)}catch{return}
-   if(msg.type==='hello'){setStatus('Connected. Requesting the arcade package…','good');send({type:'get_arcade'});return}
+   if(msg.type==='hello'){setStatus('Connected to Render. Requesting the arcade package…','good');send({type:'get_arcade'});return}
    if(msg.type==='pong')return;
-   if(msg.type==='arcade_file'){if(typeof msg.content!=='string'){setStatus('The server sent an invalid arcade file.','bad');return}frame.srcdoc=msg.content;frameWrap.style.display='block';panel.classList.add('hidden');loaded=true;manualClose=true;setStatus('Arcade transferred ('+(msg.bytes||new Blob([msg.content]).size).toLocaleString()+' bytes). Games now run locally.','good');connectBtn.disabled=false;retryBtn.disabled=false;try{socket.close(1000,'Transfer complete')}catch{}return}
+   if(msg.type==='arcade_file'){if(typeof msg.content!=='string'){setStatus('The server sent an invalid arcade file.','bad');return}frame.srcdoc=msg.content;frameWrap.style.display='block';panel.classList.add('hidden');loaded=true;setStatus('Arcade transferred. Persistent WSS connection is active; game pages and every game asset will use this same connection.','good');connectBtn.disabled=false;retryBtn.disabled=false;return}
+   if(msg.type==='game_page'){frame.contentWindow.postMessage({type:'pixel-arcade-game-page-response',requestId:msg.requestId,gameId:msg.gameId,html:msg.html,error:msg.error},'*');if(msg.error)setStatus(msg.error,'bad');return}
+   if(msg.type==='asset_response'){frame.contentWindow.postMessage({type:'pixel-arcade-asset-response',requestId:msg.requestId,gameId:msg.gameId,base64:msg.base64,mimeType:msg.mimeType,error:msg.error},'*');if(msg.error)setStatus('Game asset relay error: '+msg.error,'bad');return}
    if(msg.type==='error'){setStatus(msg.message||'Server error.','bad')}
   });
   socket.addEventListener('error',()=>{setStatus('WebSocket connection failed. Check the WSS URL, Render service status, and network policy.','bad')});
   socket.addEventListener('close',()=>{connectBtn.disabled=false;retryBtn.disabled=false;if(!manualClose){setStatus(loaded?'Connection closed. The already-loaded games can still run; reconnect to fetch updates.':'Connection closed. Render may be waking from its free-tier sleep; retry shortly.','bad');scheduleRetry()}});
  }
+ window.addEventListener('message',ev=>{
+  if(ev.source!==frame.contentWindow||!ev.data||typeof ev.data!=='object')return;
+  const m=ev.data;
+  if(m.type==='pixel-arcade-game-page-request'){send({type:'get_game_page',requestId:m.requestId,gameId:m.gameId});return}
+  if(m.type==='pixel-arcade-asset-request'){send({type:'get_game_asset',requestId:m.requestId,gameId:m.gameId,path:m.path});return}
+ });
  function scheduleRetry(){if(manualClose||!lastEndpoint)return;let delay=Math.min(30000,2000*Math.pow(2,Math.min(retries++,4)));retryTimer=setTimeout(()=>{endpoint.value=lastEndpoint;connect()},delay)}
  $('connect-form').addEventListener('submit',e=>{e.preventDefault();try{localStorage.setItem('pixelArcadeRender:endpoint',endpoint.value.trim())}catch{}retries=0;connect()});retryBtn.addEventListener('click',()=>{retries=0;connect()});$('back-btn').addEventListener('click',()=>{frame.srcdoc='';frameWrap.style.display='none';panel.classList.remove('hidden');setStatus('Arcade closed. Reconnect when you want to download the latest version.')});
  window.addEventListener('beforeunload',()=>{manualClose=true;stopTimers();if(socket)socket.close()});
