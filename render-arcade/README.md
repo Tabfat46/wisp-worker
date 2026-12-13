@@ -6,7 +6,7 @@ This folder adds a standalone, public, read-only arcade file-transfer service to
 - `render.yaml` — Render Blueprint; select this custom path when creating the Blueprint.
 - `server/server.js` — Node.js HTTP + WebSocket file-transfer server.
 - `server/package.json` — server dependency and start script.
-- `server/public/arcade-50.html` — self-contained 50-game arcade page.
+- `server/public/arcade-50.html` — 52-game arcade page (50 built-in mini-games plus Drive Mad and Rocketpult).
 - `chromebook/arcade-launcher.html` — the one local HTML file to open on the Chromebook.
 - `GAME-LIST.txt` — included game names.
 
@@ -24,10 +24,10 @@ The endpoint is intentionally public and read-only. Anyone who knows the URL can
 2. Enter the Render WebSocket URL (`wss://YOUR-SERVICE.onrender.com/ws`).
 3. Click **Connect & load 50 games**.
 
-The launcher requests only the bundled arcade file. It does not proxy arbitrary web pages. The transferred page runs in a sandboxed iframe and continues working after the transfer connection closes.
+The launcher requests the arcade package over WebSocket. Drive Mad and Rocketpult open in an embedded game frame; their HTML pages and pinned jsDelivr asset requests are served through fixed Render routes (`/games/drive-mad`, `/games/rocketpult`, and `/assets/...`). The server does not proxy arbitrary URLs or arbitrary web pages. The WebSocket connection can close after the arcade file transfers; game assets are fetched from Render as the games run.
 
 ## Add more games
-Keep the Chromebook launcher unchanged. Update `server/public/arcade-50.html`, keeping all assets and code inline so it remains a single transferable file. Add the game's metadata to the `games` array and its implementation in the relevant game functions. Push the update to the Render-connected branch; Render can redeploy the changed arcade file automatically.
+For built-in games, update `server/public/arcade-50.html`. For externally hosted full games, add a pinned, allowlisted source to `GAME_SOURCES` in `server/server.js`, store a wrapper under `server/public/games/`, add a catalog entry, and route it through the same fixed proxy pattern. Keep the launcher protocol stable. Push updates to the Render-connected branch; Render redeploys automatically.
 
 ## Local test
 From `server/`, run `npm install` then `npm start`. Open the launcher and connect to `ws://localhost:10000/ws`.
