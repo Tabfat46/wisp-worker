@@ -40,7 +40,7 @@
     <main class="content">
       <div class="toolbar">
         <div><div class="section-title" id="listTitle">All games</div><div class="section-sub" id="listSub">Choose your next distraction.</div></div>
-        <div class="search-wrap"><span>⌕</span><input id="search" class="search" type="search" placeholder="Search games…" aria-label="Search games"></div>
+        <div style="display:flex;gap:9px;align-items:center;flex-wrap:wrap;justify-content:flex-end"><label for="sortGames" style="font-size:11px;color:var(--muted)">Sort</label><select id="sortGames" class="search" style="width:auto;min-width:132px;padding:10px 30px 10px 11px"><option value="az">A–Z</option><option value="za">Z–A</option></select><div class="search-wrap"><span>⌕</span><input id="search" class="search" type="search" placeholder="Search games…" aria-label="Search games"></div></div>
       </div>
       <div class="game-grid" id="gameGrid"></div>
       <div class="footer">Made to play · Runs from files hosted with this site · No external game embeds</div>
@@ -114,7 +114,7 @@ const store={get(k,d){try{return JSON.parse(localStorage.getItem('pixelArcade:'+
 let favorites=store.get('favorites',[]), recent=store.get('recent',[]);
 function updateSaved(){ $('#favoriteCount').textContent='♡ '+favorites.length+' saved'; }
 function render(){
- const list=games.filter(g=>{let ok=filter==='all'||g.cat===filter||(filter==='favorites'&&favorites.includes(g.id))||(filter==='recent'&&recent.includes(g.id));let s=(g.name+' '+g.cat+' '+g.desc).toLowerCase().includes(query);return ok&&s}).sort((a,b)=>filter==='recent'?recent.indexOf(a.id)-recent.indexOf(b.id):0);
+ const list=games.filter(g=>{let ok=filter==='all'||g.cat===filter||(filter==='favorites'&&favorites.includes(g.id))||(filter==='recent'&&recent.includes(g.id));let s=(g.name+' '+g.cat+' '+g.desc).toLowerCase().includes(query);return ok&&s}).sort((a,b)=>filter==='recent'?recent.indexOf(a.id)-recent.indexOf(b.id):(document.getElementById('sortGames')?.value==='za'?-1:1)*a.name.localeCompare(b.name,undefined,{sensitivity:'base',numeric:true}));
  $('#listTitle').textContent=filter==='all'?'All games':filter==='favorites'?'Favorites':filter==='recent'?'Recently played':filter;
  $('#listSub').textContent=list.length+' game'+(list.length===1?'':'s')+' in this view.';
  grid.innerHTML='';
@@ -124,6 +124,7 @@ function render(){
 function setFilter(v){filter=v;document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.filter===v));render()}
 document.querySelectorAll('.nav-btn').forEach(b=>b.addEventListener('click',()=>setFilter(b.dataset.filter)));
 $('#search').addEventListener('input',e=>{query=e.target.value.trim().toLowerCase();render()});
+document.getElementById('sortGames').addEventListener('change',render);
 grid.addEventListener('click',e=>{const fav=e.target.closest('[data-fav]');if(fav){const id=fav.dataset.fav;favorites=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];store.set('favorites',favorites);
 const BONUS={
  'target-dash':{engine:'target',size:52,move:0},'precision-pop':{engine:'target',size:30,move:0},'moving-bullseye':{engine:'target',size:40,move:650},
