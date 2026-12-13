@@ -118,6 +118,11 @@ function relaySrcProperty(proto){
 if(window.HTMLImageElement)relaySrcProperty(HTMLImageElement.prototype);
 if(window.HTMLMediaElement)relaySrcProperty(HTMLMediaElement.prototype);
 if(window.HTMLSourceElement)relaySrcProperty(HTMLSourceElement.prototype);
+if(window.HTMLScriptElement)relaySrcProperty(HTMLScriptElement.prototype);
+if(window.HTMLLinkElement){
+ const linkDescriptor=Object.getOwnPropertyDescriptor(HTMLLinkElement.prototype,'href');
+ if(linkDescriptor&&linkDescriptor.set)Object.defineProperty(HTMLLinkElement.prototype,'href',{configurable:true,enumerable:linkDescriptor.enumerable,get(){return linkDescriptor.get.call(this)},set(value){const path=assetPath(value);if(path===null){linkDescriptor.set.call(this,value);return}request(path).then(async r=>{let css=new TextDecoder().decode(r.bytes);css=await cssWithRelays(css,path.split('?')[0]);linkDescriptor.set.call(this,URL.createObjectURL(new Blob([css],{type:'text/css'})))}).catch(e=>console.error('Dynamic stylesheet relay failed',path,e))}});
+}
 async function cssWithRelays(text,basePath){const matches=[...text.matchAll(/url\((['"]?)(.*?)\1\)/gi)];for(const m of matches){const raw=m[2].trim();if(!raw||/^(data:|blob:|#|https?:|\/\/)/i.test(raw))continue;try{const path=new URL(raw,'https://pixel-arcade.invalid/'+GAME_ID+'/'+basePath).pathname.slice(('/'+GAME_ID+'/').length);const r=await request(path);const blob=URL.createObjectURL(new Blob([r.bytes],{type:r.mimeType}));text=text.replace(m[0],'url("'+blob+'")')}catch(e){console.warn('CSS asset relay failed',raw,e)}}return text}
 async function loadResources(){
  const links=[...document.querySelectorAll('link[data-wss-href]')];
