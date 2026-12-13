@@ -48,6 +48,15 @@ const GAME_SOURCES = {
 };
 
 async function proxyGameAsset(req, res, url, gameId, relativePath) {
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'access-control-allow-origin': '*',
+      'access-control-allow-methods': 'GET, HEAD, OPTIONS',
+      'access-control-allow-headers': 'Range, If-None-Match, If-Modified-Since',
+      'access-control-max-age': '86400'
+    });
+    return res.end();
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     return json(res, 405, { error: 'Only GET and HEAD are supported.' });
   }
@@ -87,7 +96,9 @@ async function proxyGameAsset(req, res, url, gameId, relativePath) {
     });
     const headers = {
       'content-type': upstream.headers.get('content-type') || 'application/octet-stream',
-      'x-content-type-options': 'nosniff'
+      'x-content-type-options': 'nosniff',
+      'access-control-allow-origin': '*',
+      'access-control-expose-headers': 'Content-Length, Content-Range, Accept-Ranges, ETag'
     };
     for (const name of ['content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) {
       const value = upstream.headers.get(name);
@@ -127,7 +138,8 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'no-cache',
-        'x-content-type-options': 'nosniff'
+        'x-content-type-options': 'nosniff',
+        'access-control-allow-origin': '*'
       });
       return req.method === 'HEAD' ? res.end() : res.end(html);
     } catch (err) {
