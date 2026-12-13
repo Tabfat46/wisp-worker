@@ -81,13 +81,14 @@ async function prepareGamePage(gameId) {
       ? attrs.match(/\s+href\s*=\s*(?:"([^"]*)"|'([^']*)')/i)
       : attrs.match(/\s+src\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
     if (!match) return tag;
+    if (lower === 'link' && !/\\bstylesheet\\b/i.test(attrs)) return '';
     const value = match[1] !== undefined ? match[1] : match[2];
     if (/^(data:|blob:|#|javascript:)/i.test(value)) return tag;
     if (lower === 'script' && /register-sw\.js(?:[?#]|$)/i.test(value)) return '';
     const nextAttrs = attrs.replace(match[0], ' data-wss-' + attr + '="' + value.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"');
     return '<' + name + nextAttrs + '>';
   });
-  const bootstrap = '<script>' + String.raw\` 
+  const bootstrap = '<script>' + String.raw` 
 (()=>{'use strict';
 const GAME_ID='__GAME_ID__', BASE='https://pixel-arcade.invalid/'+GAME_ID+'/';
 const pending=new Map();let serial=0;
@@ -121,20 +122,19 @@ async function loadResources(){
 }
 document.addEventListener('DOMContentLoaded',e=>{e.stopImmediatePropagation();loadResources().catch(err=>console.error('WSS game loader failed',err))},true);
 window.addEventListener('load',e=>e.stopImmediatePropagation(),true);
-})();\`.replace('__GAME_ID__',' + gameId + ') + '</script>';
+})();`.replace('__GAME_ID__', gameId) + '</script>';
   html = html.replace(/<head\b[^>]*>/i, match => match + '<base href="https://pixel-arcade.invalid/' + gameId + '/">' + bootstrap);
   return html;
 }
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', 'http://localhost');
-  if (req.method === 'GET' && url.pathname === '/healthz') return json(res, 200, { ok: true, service: 'pixel-arcade-wss', protocol: 1 });
+  if (req.method === 'GET' && url.pathname === '/healthz') return json(res, 200, { ok: true, service: 'pixel-arcade-wss', protocol: 2 });
   if (req.method === 'GET' && url.pathname === '/') return json(res, 200, {
     service: 'Pixel Arcade file-transfer server',
     websocket: '/ws',
     health: '/healthz',
-    gamePages: ['/games/drive-mad', '/games/rocketpult'],
-    gameAssets: 'Only the pinned Drive Mad and Rocketpult CDN asset paths are proxied.'
+    gameDelivery: 'Game pages and all game assets are delivered only over the persistent /ws connection.'
   });
 
 
