@@ -22,7 +22,7 @@
   socket.addEventListener('message',ev=>{let msg;try{msg=JSON.parse(ev.data)}catch{return}
    if(msg.type==='hello'){setStatus('Connected to Render. Requesting the arcade package…','good');send({type:'get_arcade'});return}
    if(msg.type==='pong')return;
-   if(msg.type==='arcade_file'){if(typeof msg.content!=='string'){setStatus('The server sent an invalid arcade file.','bad');return}frame.srcdoc=msg.content;frameWrap.style.display='block';panel.classList.add('hidden');loaded=true;setStatus('Arcade transferred. Persistent WSS connection is active; game pages and every game asset will use this same connection.','good');connectBtn.disabled=false;retryBtn.disabled=false;return}
+   if(msg.type==='arcade_file'){if(typeof msg.content!=='string'){setStatus('The server sent an invalid arcade file.','bad');return}frame.srcdoc=msg.content;frameWrap.style.display='block';panel.classList.add('hidden');loaded=true;setStatus('Arcade transferred over WSS. The arcade will open its own WSS relay for game pages and assets.','good');connectBtn.disabled=false;retryBtn.disabled=false;manualClose=true;try{socket.close(1000,'Arcade transferred')}catch{}return}
    if(msg.type==='game_page'){frame.contentWindow.postMessage({type:'pixel-arcade-game-page-response',requestId:msg.requestId,gameId:msg.gameId,html:msg.html,error:msg.error},'*');if(msg.error)setStatus(msg.error,'bad');return}
    if(msg.type==='asset_response'){frame.contentWindow.postMessage({type:'pixel-arcade-asset-response',requestId:msg.requestId,gameId:msg.gameId,base64:msg.base64,mimeType:msg.mimeType,error:msg.error},'*');if(msg.error)setStatus('Game asset relay error: '+msg.error,'bad');return}
    if(msg.type==='error'){setStatus(msg.message||'Server error.','bad')}
