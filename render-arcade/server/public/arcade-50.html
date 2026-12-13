@@ -114,7 +114,7 @@ const store={get(k,d){try{return JSON.parse(localStorage.getItem('pixelArcade:'+
 let favorites=store.get('favorites',[]), recent=store.get('recent',[]);
 function updateSaved(){ $('#favoriteCount').textContent='♡ '+favorites.length+' saved'; }
 function render(){
- const list=games.filter(g=>{let ok=filter==='all'||g.cat===filter||(filter==='favorites'&&favorites.includes(g.id))||(filter==='recent'&&recent.includes(g.id));let s=(g.name+' '+g.cat+' '+g.desc).toLowerCase().includes(query);return ok&&s}).sort((a,b)=>filter==='recent'?recent.indexOf(a.id)-recent.indexOf(b.id):(document.getElementById('sortGames')?.value==='za'?-1:1)*a.name.localeCompare(b.name,undefined,{sensitivity:'base',numeric:true}));
+ const list=games.filter(g=>{let ok=filter==='all'||g.cat===filter||(filter==='favorites'&&favorites.includes(g.id))||(filter==='recent'&&recent.includes(g.id));let s=(g.name+' '+g.cat+' '+g.desc).toLowerCase().includes(query);return ok&&s}).sort((a,b)=>(document.getElementById('sortGames')?.value==='za'?-1:1)*a.name.localeCompare(b.name,undefined,{sensitivity:'base',numeric:true}));
  $('#listTitle').textContent=filter==='all'?'All games':filter==='favorites'?'Favorites':filter==='recent'?'Recently played':filter;
  $('#listSub').textContent=list.length+' game'+(list.length===1?'':'s')+' in this view.';
  grid.innerHTML='';
