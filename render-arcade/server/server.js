@@ -48,10 +48,13 @@ const GAME_SOURCES = {
 };
 
 function safeAssetPath(relativePath) {
+  const queryAt = relativePath.indexOf('?');
+  const pathname = queryAt < 0 ? relativePath : relativePath.slice(0, queryAt);
+  const query = queryAt < 0 ? '' : relativePath.slice(queryAt);
   let parts;
-  try { parts = relativePath.split('/').map(decodeURIComponent); } catch { throw new Error('Invalid asset path.'); }
+  try { parts = pathname.split('/').map(decodeURIComponent); } catch { throw new Error('Invalid asset path.'); }
   if (!parts.length || parts.some(part => !part || part === '.' || part === '..' || part.includes('/') || part.includes(String.fromCharCode(92)) || /[\x00-\x1f\x7f]/.test(part))) throw new Error('Invalid asset path.');
-  return parts.map(encodeURIComponent).join('/');
+  return parts.map(encodeURIComponent).join('/') + query;
 }
 function mimeFor(pathname, upstreamType) {
   if (upstreamType && !upstreamType.includes('application/octet-stream')) return upstreamType;
